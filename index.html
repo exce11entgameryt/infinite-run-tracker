@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Infinite Run Tracker — Fortnite Battle Royale</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            abyss: '#090b14',
+            panel: '#111526',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --cyan-glow: #22d3ee;
+      --indigo-glow: #6366f1;
+      --purple-glow: #a855f7;
+    }
+
+    body {
+      background-color: #070910;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -20%, rgba(99, 102, 241, 0.22), transparent),
+        radial-gradient(ellipse 60% 40% at 85% 90%, rgba(34, 211, 238, 0.12), transparent),
+        radial-gradient(ellipse 50% 40% at 15% 80%, rgba(168, 85, 247, 0.12), transparent);
+      color: #f1f5f9;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Subtle tactical grid backdrop */
+    .bg-grid {
+      background-size: 38px 38px;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    }
+
+    /* Animated Progress Fill Bar */
+    .progress-fill {
+      transition: width 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+      background: linear-gradient(90deg, #06b6d4 0%, #6366f1 55%, #a855f7 100%);
+      box-shadow:
+        0 0 18px rgba(34, 211, 238, 0.55),
+        0 0 36px rgba(168, 85, 247, 0.35);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .progress-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.45) 50%,
+        transparent 100%
+      );
+      animation: shimmer 2.4s linear infinite;
+    }
+
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    /* Level Node Transitions & Pulse */
+    .level-node {
+      transition:
+        transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.3s ease,
+        border-color 0.3s ease,
+        box-shadow 0.35s ease,
+        color 0.25s ease;
+    }
+
+    .level-node.active {
+      transform: scale(1.22);
+      box-shadow:
+        0 0 0 5px rgba(34, 211, 238, 0.18),
+        0 0 22px rgba(34, 211, 238, 0.7),
+        0 0 40px rgba(168, 85, 247, 0.4);
+      animation: nodePulse 2.2s ease-in-out infinite;
+    }
+
+    .level-node.completed {
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+    }
+
+    @keyframes nodePulse {
+      0%, 100% {
+        box-shadow:
+          0 0 0 5px rgba(34, 211, 238, 0.16),
+          0 0 20px rgba(34, 211, 238, 0.65),
+          0 0 38px rgba(168, 85, 247, 0.35);
+      }
+      50% {
+        box-shadow:
+          0 0 0 9px rgba(34, 211, 238, 0.08),
+          0 0 28px rgba(34, 211, 238, 0.85),
+          0 0 48px rgba(168, 85, 247, 0.55);
+      }
+    }
+
+    /* Popup Card Reveal Animation */
+    .popup-animate {
+      animation: popupIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes popupIn {
+      0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.985);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Staggered Item Card Animation */
+    .loot-card {
+      opacity: 0;
+      animation: cardSlideIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes cardSlideIn {
+      0% {
+        opacity: 0;
+        transform: translateY(12px) scale(0.97);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* Dynamic Pointer Triangle positioned under active node */
+    .popup-pointer {
+      transition: left 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Glass panel surface */
+    .glass-panel {
+      background: linear-gradient(180deg, rgba(20, 26, 48, 0.86) 0%, rgba(12, 16, 30, 0.92) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow:
+        0 24px 60px -15px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* Subtle hover glow on item cards */
+    .loot-item-surface {
+      background: linear-gradient(145deg, rgba(30, 38, 66, 0.65), rgba(15, 20, 38, 0.85));
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .loot-item-surface:hover {
+      transform: translateY(-2px);
+      border-color: rgba(34, 211, 238, 0.45);
+      box-shadow: 0 10px 26px -8px rgba(34, 211, 238, 0.25);
+    }
+
+    /* Rarity background exclusively for Weapons & Items */
+    .rarity-crimson-box {
+      background: radial-gradient(circle at center, #dc004e 0%, #9b0030 55%, #5c0018 100%);
+      border-color: rgba(251, 113, 133, 0.55);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        0 0 16px rgba(220, 0, 78, 0.35);
+    }
+
+    .rarity-crimson-box svg {
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+    }
+
+    /* Iridescent pastel rainbow rarity background exclusively for Sprites */
+    .rarity-sprite-box {
+      background: linear-gradient(
+        210deg,
+        #f4de7e 0%,
+        #fca68e 16%,
+        #a691e8 34%,
+        #82c8f7 52%,
+        #7ae7df 66%,
+        #b2f7a6 82%,
+        #f4ee87 100%
+      );
+      border-color: rgba(255, 255, 255, 0.72);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.65),
+        0 0 16px rgba(166, 145, 232, 0.45),
+        0 0 24px rgba(122, 231, 223, 0.25);
+    }
+
+    .rarity-sprite-box svg {
+      filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.45));
+    }
+
+    /* Stacked Level 1 model rendering over rarity gradients */
+    .rarity-model-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      mix-blend-mode: lighten;
+      pointer-events: none;
+    }
+
+    /* Clean transparent PNG rendering (no blend mode needed) */
+    .rarity-model-img-png {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    /* Hide scrollbar for horizontal node track on tiny screens */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-grid font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <div class="min-h-screen flex flex-col items-center justify-start px-3 sm:px-6 py-6 sm:py-10">
+    <div class="w-full max-w-5xl mx-auto flex flex-col gap-6 sm:gap-8">
+
+      <!-- TOP HEADER -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/10 border border-cyan-400/30 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-widest text-cyan-300">
+              <span class="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+              INFINITE: SEASON 1
+            </span>
+          </div>
+          <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white">
+            INFINITE <span class="bg-gradient-to-r from-cyan-400 via-indigo-400 to-purple-400 bg-clip-text text-transparent">RUN TRACKER</span>
+          </h1>
+        </div>
+        <span class="self-start sm:self-start text-[11px] font-medium text-white/25 lowercase tracking-wide select-none">coded by jett</span>
+      </header>
+
+      <!-- MAIN PROGRESS TRACK CARD -->
+      <section class="glass-panel rounded-2xl p-4 sm:p-7 relative">
+        <!-- Top row of bar: Title + Prev/Next controls -->
+        <div class="flex items-center justify-between gap-3 mb-6">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Invasion Progress</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button
+              id="prevBtn"
+              type="button"
+              aria-label="Previous Invasion Level"
+              class="inline-flex items-center gap-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 disabled:opacity-35 disabled:cursor-not-allowed border border-slate-700 px-3 py-2 text-xs font-bold text-slate-100 transition active:scale-95"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+              <span class="hidden sm:inline">Prev</span>
+            </button>
+
+            <button
+              id="nextBtn"
+              type="button"
+              aria-label="Next Invasion Level"
+              class="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:from-cyan-400 hover:to-indigo-400 disabled:opacity-35 disabled:cursor-not-allowed px-3 py-2 text-xs font-bold text-white shadow-lg shadow-cyan-500/20 transition active:scale-95"
+            >
+              <span class="hidden sm:inline">Next</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Animated Sleek Horizontal Bar & Nodes (1-10) -->
+        <div class="relative pt-3 pb-2 overflow-x-auto no-scrollbar">
+          <div class="relative min-w-[540px] px-2 sm:px-4">
+            <!-- Base track rail -->
+            <div class="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-2.5 rounded-full bg-slate-800/90 border border-slate-700/70 shadow-inner"></div>
+
+            <!-- Animated Glowing Fill Bar -->
+            <div class="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-2.5 rounded-full pointer-events-none">
+              <div id="progressFill" class="progress-fill h-full rounded-full" style="width: 0%;"></div>
+            </div>
+
+            <!-- Level Nodes Container (rendered by JS) -->
+            <div id="nodesContainer" class="relative z-10 flex items-center justify-between w-full">
+              <!-- Nodes 1–10 injected dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Legend -->
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 px-1">
+          <div class="flex items-center gap-4">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+              Active Level
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+              Completed
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500"></span>
+              Locked
+            </span>
+          </div>
+          <span id="completionText" class="font-semibold text-cyan-300 tabular-nums">10% • Invasion Level 1 / 10</span>
+        </div>
+      </section>
+
+      <!-- DYNAMIC INFINITE LOOT POPUP PANEL -->
+      <section class="relative">
+        <!-- Dynamic Arrow Pointer connecting from selected node down to popup -->
+        <div class="hidden sm:block relative h-3 overflow-hidden pointer-events-none">
+          <div
+            id="popupPointer"
+            class="popup-pointer absolute bottom-0 -translate-x-1/2 w-4 h-4 rotate-45 bg-[#151c36] border-t border-l border-cyan-400/40"
+            style="left: 5%;"
+          ></div>
+        </div>
+
+        <!-- Animated Popup Container -->
+        <div id="lootPopup" class="glass-panel rounded-2xl p-5 sm:p-7 border border-cyan-400/20 popup-animate">
+          <!-- Popup Header -->
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-800/90">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/25 via-indigo-500/25 to-purple-500/25 border border-cyan-400/35 text-cyan-300 font-black text-lg shadow-lg shadow-cyan-500/10">
+                <span id="popupLevelNum">1</span>
+              </div>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 id="popupTitle" class="text-xl sm:text-2xl font-black tracking-tight text-white">INVASION LEVEL 1</h2>
+                  <span id="popupBadge" class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
+                    4 New Unlocks
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filter Pills Bar -->
+          <div id="filterBar" class="mt-5 flex flex-wrap items-center gap-2"></div>
+
+          <!-- Loot Grid -->
+          <div id="lootContent" class="mt-4"></div>
+        </div>
+      </section>
+
+      <!-- Subtle Footer -->
+      <footer class="text-center text-xs text-slate-500 pb-4">
+        Infinite Run Tracker • Built for Fortnite Infinite: Season 1 Invasion Levels 1–10
+      </footer>
+    </div>
+  </div>
+
+  <!-- Non-blocking Toast Message Box (replaces alert()) -->
+  <div
+    id="toast"
+    role="status"
+    aria-live="polite"
+    class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300 rounded-xl bg-slate-900/95 border border-cyan-400/40 px-4 py-2.5 text-xs font-bold text-cyan-200 shadow-2xl"
+  ></div>
+
+  <script>
+    /**
+     * Inline crisp SVG sprite icons tailored for each weapon/item/sprite category.
+     * Used as fallback icons whenever an image hasn't been uploaded or fails to load.
+     */
+    const ICONS = {
+      ar: (accent = '#22d3ee') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 17h12l4-3h21l4 2h12v4H46l-3 3H30l-2 10h-5l1-10h-5l-4 7H9l3-9H5v-4Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="26" y="10" width="9" height="4" rx="1" fill="${accent}" fill-opacity="0.6"/>
+          <path d="M46 18h10" stroke="${accent}" stroke-opacity="0.7" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="30" cy="18" r="1.5" fill="${accent}"/>
+        </svg>`,
+      pistol: (accent = '#38bdf8') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M14 14h28l6 3v5H36l-3 12h-8l2-12h-7l-4 3H12l2-11Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M18 18h20" stroke="${accent}" stroke-opacity="0.65" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="31" cy="24" r="1.5" fill="${accent}"/>
+        </svg>`,
+      smg: (accent = '#818cf8') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M8 18h10l3-4h18l3 2h14v5H44l-2 2h-6l2 10h-5l-2-10h-6l-2 6h-5l1-6H8v-5Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="25" y="10" width="8" height="3.5" rx="1" fill="${accent}"/>
+          <path d="M46 18.5h8" stroke="${accent}" stroke-opacity="0.65" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>`,
+      dmr: (accent = '#a78bfa') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M4 18h14l3-3h20l3 2h16v3H44l-3 3H28l-2 9h-5l1-9h-6l-4 6H7l3-7H4v-4Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="22" y="9" width="14" height="5" rx="2" fill="${accent}" fill-opacity="0.35" stroke="${accent}" stroke-width="1.6"/>
+          <circle cx="36" cy="11.5" r="1.2" fill="${accent}"/>
+        </svg>`,
+      shotgun: (accent = '#c084fc') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 17h15l3-2h33v5H42l-2 4H26l-2 7h-5l1-7h-6l-4 5H6l2-7H5v-5Z" fill="${accent}" fill-opacity="0.2" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="33" y="20" width="11" height="4" rx="1" fill="${accent}" fill-opacity="0.65"/>
+          <path d="M26 17.5h26" stroke="${accent}" stroke-opacity="0.6" stroke-width="1.5"/>
+        </svg>`,
+      visor: (accent = '#ffffff') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M10 17c0-3 3-5 7-5h30c4 0 7 2 7 5v5c0 4-3 7-7 7h-9l-6-4-6 4h-9c-4 0-7-3-7-7v-5Z" fill="${accent}" fill-opacity="0.2" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="32" cy="19.5" r="5" fill="#f43f5e" fill-opacity="0.5" stroke="${accent}" stroke-width="1.6"/>
+          <circle cx="32" cy="19.5" r="2" fill="${accent}"/>
+          <path d="M14 16h8M42 16h8" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>`,
+      toycar: (accent = '#ffffff') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 24l5-10h22l6 8h7v7H10v-5h2Z" fill="${accent}" fill-opacity="0.2" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="20" cy="29" r="5" fill="#0f172a" stroke="${accent}" stroke-width="2"/>
+          <circle cx="44" cy="29" r="5" fill="#0f172a" stroke="${accent}" stroke-width="2"/>
+          <path d="M20 17h15l3 5H17l3-5Z" fill="${accent}" fill-opacity="0.25"/>
+        </svg>`,
+      specks: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="24" cy="20" r="8" fill="${accent}" fill-opacity="0.16" stroke="${accent}" stroke-width="2.2"/>
+          <circle cx="40" cy="14" r="5" fill="${accent}" fill-opacity="0.22" stroke="${accent}" stroke-width="2"/>
+          <circle cx="41" cy="27" r="4" fill="${accent}" fill-opacity="0.25" stroke="${accent}" stroke-width="1.8"/>
+          <circle cx="22" cy="17" r="2" fill="${accent}" fill-opacity="0.8"/>
+        </svg>`,
+      stitchup: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="16" y="10" width="32" height="22" rx="6" fill="${accent}" fill-opacity="0.16" stroke="${accent}" stroke-width="2.2"/>
+          <path d="M32 15v12M26 21h12" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>
+        </svg>`,
+      fixem: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M22 10a8 8 0 0 1 10 9l14 14-5 5-14-14a8 8 0 0 1-9-10l5 5 4-4-5-5Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>
+        </svg>`,
+      burdee: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 25c0-9 8-15 16-15s16 6 16 15l-4 5H20l-4-5Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M46 18l8 3-8 3" fill="${accent}" stroke="${accent}" stroke-width="1.5" stroke-linejoin="round"/>
+          <circle cx="38" cy="18" r="2" fill="${accent}"/>
+        </svg>`,
+      durrry: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 20c0-7 7-11 16-11s16 4 16 11H16Z" fill="${accent}" fill-opacity="0.2" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>
+          <rect x="16" y="21" width="32" height="5" rx="2.5" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.8"/>
+          <path d="M18 27h28l-2 4H20l-2-4Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2"/>
+        </svg>`,
+      maddival: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 6l15 6v9c0 8-6 13-15 16-9-3-15-8-15-16v-9l15-6Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M32 13l2.5 5 5.5.8-4 3.8 1 5.4-5-2.6-5 2.6 1-5.4-4-3.8 5.5-.8L32 13Z" fill="${accent}" fill-opacity="0.85"/>
+        </svg>`,
+      cammo: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 20c4-7 10-10 16-10s12 3 16 10c-4 7-10 10-16 10s-12-3-16-10Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2.2"/>
+          <circle cx="32" cy="20" r="5" fill="${accent}" stroke="${accent}" stroke-width="1.5"/>
+          <path d="M14 10l36 20" stroke="${accent}" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
+        </svg>`,
+      dirk: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 29l20-16 20-5-5 15-20 12-5-2-4 5-4-4 5-4-7-1Z" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M22 25l16-11" stroke="${accent}" stroke-opacity="0.75" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`,
+      fin: (accent = '#1e1b2e') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M10 30c6-12 18-20 34-22-4 8-4 14 2 22H10Z" fill="${accent}" fill-opacity="0.2" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>
+          <path d="M22 26c4-6 10-10 17-12" stroke="${accent}" stroke-opacity="0.75" stroke-width="2" stroke-linecap="round"/>
+        </svg>`,
+      all: (accent = '#a855f7') => `
+        <svg viewBox="0 0 64 40" class="w-12 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 28l4-14 10 7 6-13 6 13 10-7 4 14H12Z" fill="${accent}" fill-opacity="0.25" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="32" cy="8" r="2.5" fill="#22d3ee"/>
+          <circle cx="16" cy="14" r="2" fill="#facc15"/>
+          <circle cx="48" cy="14" r="2" fill="#facc15"/>
+        </svg>`,
+    };
+
+    /**
+     * Exact Level 1 image upload slot metadata & localStorage keys.
+     */
+    const LEVEL1_SLOTS = [
+      {
+        id: 'shield_breaker',
+        label: '1. Shield Breaker AR',
+        localFile: 'https://fortnite.weirdgloop.org/images/Shield_Breaker_AR_-_Weapon_-_Fortnite.png?7a83f',
+        isPng: true,
+        type: 'Weapon',
+        icon: 'ar',
+      },
+      {
+        id: 'last_gasp',
+        label: '2. Last Gasp Pistol',
+        localFile: 'https://fortnite.weirdgloop.org/images/Last_Gasp_Pistol_-_Weapon_-_Fortnite.png?8bedb',
+        isPng: true,
+        type: 'Weapon',
+        icon: 'pistol',
+      },
+      {
+        id: 'specks',
+        label: '3. Specks',
+        localFile: 'https://fortnite.weirdgloop.org/images/Infinite_Specks_-_Item_-_Fortnite.png?edd45',
+        isPng: true,
+        type: 'Sprite',
+        icon: 'specks',
+      },
+      {
+        id: 'stitchup',
+        label: '4. Stitchup',
+        localFile: 'https://fortnite.weirdgloop.org/images/Infinite_Stitchup_-_Item_-_Fortnite.png?72406',
+        isPng: true,
+        type: 'Sprite',
+        icon: 'stitchup',
+      },
+    ];
+
+    const STORAGE_KEY = 'fn_infinite_lvl1_images_v1';
+
+    /**
+     * Safe localStorage helpers with try/catch.
+     */
+    function loadSavedImages() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (err) {
+        return {};
+      }
+    }
+
+    let savedImages = loadSavedImages();
+
+    /**
+     * Complete Infinite Loot progression data for Invasion Levels 1 through 10.
+     */
+    const LEVEL_DATA = {
+      1: [
+        { slotId: 'shield_breaker', name: 'Infinite Shield Breaker AR', category: 'Weapon', type: 'Weapon', icon: 'ar', image: 'https://fortnite.weirdgloop.org/images/Shield_Breaker_AR_-_Weapon_-_Fortnite.png?7a83f', isPng: true, accent: '#22d3ee' },
+        { slotId: 'last_gasp', name: 'Infinite Last Gasp Pistol', category: 'Weapon', type: 'Weapon', icon: 'pistol', image: 'https://fortnite.weirdgloop.org/images/Last_Gasp_Pistol_-_Weapon_-_Fortnite.png?8bedb', isPng: true, accent: '#38bdf8' },
+        { slotId: 'specks', name: 'Infinite Specks', category: 'Sprite', type: 'Sprite', icon: 'specks', image: 'https://fortnite.weirdgloop.org/images/Infinite_Specks_-_Item_-_Fortnite.png?edd45', isPng: true, accent: '#e879f9' },
+        { slotId: 'stitchup', name: 'Infinite Stitchup', category: 'Sprite', type: 'Sprite', icon: 'stitchup', image: 'https://fortnite.weirdgloop.org/images/Infinite_Stitchup_-_Item_-_Fortnite.png?72406', isPng: true, accent: '#e879f9' },
+      ],
+      2: [
+        { name: 'Infinite Veiled Precision SMG', category: 'Weapon', type: 'Weapon', icon: 'smg', image: 'https://fortnite.weirdgloop.org/images/Veiled_Precision_SMG_-_Weapon_-_Fortnite.png?2fc81', isPng: true, accent: '#818cf8' },
+        { name: 'Infinite Wall Warden DMR', category: 'Weapon', type: 'Weapon', icon: 'dmr', image: 'https://fortnite.weirdgloop.org/images/Wall_Warden_DMR_-_Weapon_-_Fortnite.png?352a5', isPng: true, accent: '#a78bfa' },
+        { name: 'Infinite Fixem', category: 'Sprite', type: 'Sprite', icon: 'fixem', image: 'https://fortnite.weirdgloop.org/images/Infinite_Fixem_-_Item_-_Fortnite.png?0cc90', isPng: true, accent: '#e879f9' },
+      ],
+      3: [
+        { name: 'Infinite Shatterpoint Shotgun', category: 'Weapon', type: 'Weapon', icon: 'shotgun', image: 'https://fortnite.weirdgloop.org/images/Shatterpoint_Shotgun_-_Weapon_-_Fortnite.png?121be', isPng: true, accent: '#c084fc' },
+        { name: 'Infinite Hailstorm', category: 'Weapon', type: 'Weapon', icon: 'ar', image: 'https://fortnite.weirdgloop.org/images/Hailstorm_-_Weapon_-_Fortnite.png?26ec0', isPng: true, accent: '#38bdf8' },
+        { name: 'Infinite Burdee', category: 'Sprite', type: 'Sprite', icon: 'burdee', image: 'https://fortnite.weirdgloop.org/images/Infinite_Burdee_-_Item_-_Fortnite.png?9bc9c', isPng: true, accent: '#e879f9' },
+      ],
+      4: [
+        { name: 'Infinite Striker AR', category: 'Weapon', type: 'Weapon', icon: 'ar', image: 'https://fortnite.weirdgloop.org/images/Modular_Striker_AR_-_Weapon_-_Fortnite.png?5a3b6', isPng: true, accent: '#60a5fa' },
+        { name: 'Infinite Durrry', category: 'Sprite', type: 'Sprite', icon: 'durrry', image: 'https://fortnite.weirdgloop.org/images/Infinite_Durrry_-_Item_-_Fortnite.png?a91fe', isPng: true, accent: '#e879f9' },
+      ],
+      5: [
+        { name: 'Infinite Lancehead Pistol', category: 'Weapon', type: 'Weapon', icon: 'pistol', image: 'https://fortnite.weirdgloop.org/images/Lancehead_Pistol_-_Weapon_-_Fortnite.png?22560', isPng: true, accent: '#2dd4bf' },
+        { name: 'Infinite Toy Car', category: 'Item', type: 'Item', icon: 'toycar', image: 'https://fortnite.weirdgloop.org/images/Toy_Car_-_Item_-_Fortnite.png?d13f3', isPng: true, accent: '#2dd4bf' },
+        { name: 'Infinite Maddival', category: 'Sprite', type: 'Sprite', icon: 'maddival', image: 'https://fortnite.weirdgloop.org/images/Infinite_Maddival_-_Item_-_Fortnite.png?afbb7', isPng: true, accent: '#e879f9' },
+      ],
+      6: [
+        { name: 'Infinite Thunder Shotgun', category: 'Weapon', type: 'Weapon', icon: 'shotgun', image: 'https://fortnite.weirdgloop.org/images/Thunder_Shotgun_-_Weapon_-_Fortnite.png?28b42', isPng: true, accent: '#38bdf8' },
+        { name: 'Infinite Cammo', category: 'Sprite', type: 'Sprite', icon: 'cammo', image: 'https://fortnite.weirdgloop.org/images/Infinite_Cammo_-_Item_-_Fortnite.png?37f7d', isPng: true, accent: '#e879f9' },
+      ],
+      7: [
+        { name: 'Infinite Crown Holder AR', category: 'Weapon', type: 'Weapon', icon: 'ar', image: 'https://fortnite.weirdgloop.org/images/Crown_Holder_AR_-_Weapon_-_Fortnite.png?aaf96', isPng: true, accent: '#facc15' },
+        { name: 'Infinite Dirk', category: 'Sprite', type: 'Sprite', icon: 'dirk', image: 'https://fortnite.weirdgloop.org/images/Infinite_Dirk_-_Item_-_Fortnite.png?3df40', isPng: true, accent: '#e879f9' },
+      ],
+      8: [
+        { name: 'Infinite Cyclops Visor', category: 'Item', type: 'Item', icon: 'visor', image: 'https://fortnite.weirdgloop.org/images/Cyclops%27_Visor_-_Item_-_Fortnite.png?c35d3', isPng: true, accent: '#34d399' },
+      ],
+      9: [
+        { name: 'Infinite Knock Tally Shotgun', category: 'Weapon', type: 'Weapon', icon: 'shotgun', image: 'https://fortnite.weirdgloop.org/images/Knock_Tally_Shotgun_-_Weapon_-_Fortnite.png?c0d94', isPng: true, accent: '#fb923c' },
+        { name: 'Infinite Stampede SMG', category: 'Weapon', type: 'Weapon', icon: 'smg', image: 'https://fortnite.weirdgloop.org/images/Stampede_SMG_-_Weapon_-_Fortnite.png?b51ef', isPng: true, accent: '#f43f5e' },
+      ],
+      10: [
+        {
+          name: 'All Infinite weapons and items',
+          category: '',
+          type: 'All',
+          icon: 'all',
+          accent: '#a855f7',
+          special: true,
+          collage: [
+            { src: 'https://fortnite.weirdgloop.org/images/Modular_Striker_AR_-_Weapon_-_Fortnite.png?5a3b6', alt: 'Striker AR' },
+            { src: 'https://fortnite.weirdgloop.org/images/Knock_Tally_Shotgun_-_Weapon_-_Fortnite.png?c0d94', alt: 'Knock Tally' },
+            { src: 'https://fortnite.weirdgloop.org/images/Last_Gasp_Pistol_-_Weapon_-_Fortnite.png?8bedb', alt: 'Last Gasp Pistol' },
+          ],
+        },
+        { name: 'Infinite Fin', category: 'Sprite', type: 'Sprite', icon: 'fin', image: 'https://fortnite.weirdgloop.org/images/Infinite_Fin_-_Item_-_Fortnite.png?84e22', isPng: true, accent: '#e879f9' },
+      ],
+    };
+
+    // App State
+    let currentLevel = 1;
+    let viewMode = 'new'; // 'new' | 'all'
+    let activeFilter = 'All'; // 'All' | 'Weapon' | 'Item' | 'Sprite'
+    let toastTimer = null;
+
+    // DOM Elements
+    const nodesContainer = document.getElementById('nodesContainer');
+    const progressFill = document.getElementById('progressFill');
+    const popupPointer = document.getElementById('popupPointer');
+    const lootPopup = document.getElementById('lootPopup');
+    const popupLevelNum = document.getElementById('popupLevelNum');
+    const popupTitle = document.getElementById('popupTitle');
+    const popupBadge = document.getElementById('popupBadge');
+    const filterBar = document.getElementById('filterBar');
+    const lootContent = document.getElementById('lootContent');
+    const completionText = document.getElementById('completionText');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const toastEl = document.getElementById('toast');
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('opacity-0', 'translate-y-3');
+      toastEl.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.add('opacity-0', 'translate-y-3');
+        toastEl.classList.remove('opacity-100', 'translate-y-0');
+      }, 2600);
+    }
+
+    /**
+     * Builds the 10 clickable level nodes along the progress track.
+     */
+    function buildNodes() {
+      nodesContainer.innerHTML = '';
+      for (let lvl = 1; lvl <= 10; lvl++) {
+        const hasLoot = LEVEL_DATA[lvl].length > 0;
+        const wrapper = document.createElement('div');
+        wrapper.className = 'flex flex-col items-center gap-1.5';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.level = lvl;
+        btn.setAttribute('aria-label', `Invasion Level ${lvl}`);
+        btn.className =
+          'level-node relative w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center font-extrabold text-sm sm:text-base border-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400';
+        btn.innerHTML = `<span>${lvl}</span>`;
+
+        btn.addEventListener('click', () => setLevel(lvl));
+
+        const label = document.createElement('span');
+        label.dataset.label = lvl;
+        label.className = 'text-[10px] font-bold uppercase tracking-wider text-slate-500 transition-colors';
+        label.textContent = `L${lvl}`;
+
+        wrapper.appendChild(btn);
+        wrapper.appendChild(label);
+        nodesContainer.appendChild(wrapper);
+      }
+    }
+
+    function retriggerPopupAnimation() {
+      lootPopup.classList.remove('popup-animate');
+      void lootPopup.offsetWidth;
+      lootPopup.classList.add('popup-animate');
+    }
+
+    function getAllUnlockedUpTo(maxLevel) {
+      const items = [];
+      for (let lvl = 1; lvl <= maxLevel; lvl++) {
+        LEVEL_DATA[lvl].forEach((item) => {
+          items.push({ ...item, unlockedAt: lvl });
+        });
+      }
+      return items;
+    }
+
+    /**
+     * Updates the entire UI for the currently selected Invasion Level and view mode.
+     */
+    function render() {
+      const pct = ((currentLevel - 1) / 9) * 100;
+      progressFill.style.width = `${pct}%`;
+
+      const pointerLeft = 5 + ((currentLevel - 1) / 9) * 90;
+      popupPointer.style.left = `${pointerLeft}%`;
+
+      document.querySelectorAll('[data-level]').forEach((node) => {
+        const lvl = Number(node.dataset.level);
+        node.classList.remove(
+          'active',
+          'completed',
+          'bg-gradient-to-br',
+          'from-cyan-400',
+          'to-indigo-500',
+          'border-cyan-200',
+          'text-slate-950',
+          'bg-indigo-600/90',
+          'border-indigo-400',
+          'text-white',
+          'bg-slate-900',
+          'border-slate-700',
+          'text-slate-400',
+          'hover:border-slate-500'
+        );
+
+        if (lvl === currentLevel) {
+          node.classList.add('active', 'bg-gradient-to-br', 'from-cyan-400', 'to-indigo-500', 'border-cyan-200', 'text-slate-950');
+        } else if (lvl < currentLevel) {
+          node.classList.add('completed', 'bg-indigo-600/90', 'border-indigo-400', 'text-white');
+        } else {
+          node.classList.add('bg-slate-900', 'border-slate-700', 'text-slate-400', 'hover:border-slate-500');
+        }
+      });
+
+      document.querySelectorAll('[data-label]').forEach((lbl) => {
+        const lvl = Number(lbl.dataset.label);
+        if (lvl === currentLevel) {
+          lbl.className = 'text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 transition-colors';
+        } else if (lvl < currentLevel) {
+          lbl.className = 'text-[10px] font-bold uppercase tracking-wider text-indigo-300/80 transition-colors';
+        } else {
+          lbl.className = 'text-[10px] font-bold uppercase tracking-wider text-slate-500 transition-colors';
+        }
+      });
+
+      prevBtn.disabled = currentLevel <= 1;
+      nextBtn.disabled = currentLevel >= 10;
+      completionText.textContent = `${Math.round((currentLevel / 10) * 100)}% • Invasion Level ${currentLevel} / 10`;
+
+      const levelItems = LEVEL_DATA[currentLevel];
+      popupLevelNum.textContent = currentLevel;
+      popupTitle.textContent = `INVASION LEVEL ${currentLevel}`;
+
+      if (currentLevel === 10) {
+        popupBadge.className =
+          'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-gradient-to-r from-purple-500/30 to-cyan-500/30 text-cyan-200 border border-cyan-300/40';
+        popupBadge.textContent = 'All Infinite Loot Unlocked';
+      } else {
+        popupBadge.className =
+          'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-400/30';
+        popupBadge.textContent = `${levelItems.length} New ${levelItems.length === 1 ? 'Unlock' : 'Unlocks'}`;
+      }
+      renderFilterPills(levelItems);
+      const filtered = activeFilter === 'All' ? levelItems : levelItems.filter((i) => i.type === activeFilter);
+      renderItemGrid(filtered, false);
+    }
+
+    /**
+     * Renders interactive category filter pills with live counts.
+     */
+    function renderFilterPills(items) {
+      const counts = {
+        All: items.length,
+        Weapon: items.filter((i) => i.type === 'Weapon').length,
+        Item: items.filter((i) => i.type === 'Item').length,
+        Sprite: items.filter((i) => i.type === 'Sprite').length,
+      };
+
+      const pills = [
+        { key: 'All', label: 'All', activeCls: 'bg-slate-200 text-slate-950 border-slate-100' },
+        { key: 'Weapon', label: 'Weapons', activeCls: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50' },
+        { key: 'Item', label: 'Items', activeCls: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50' },
+        { key: 'Sprite', label: 'Sprites', activeCls: 'bg-fuchsia-500/25 text-fuchsia-200 border-fuchsia-400/50 shadow-[0_0_12px_rgba(232,121,249,0.28)]' },
+      ];
+
+      filterBar.innerHTML = '';
+      pills.forEach(({ key, label, activeCls }) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = activeFilter === key;
+        btn.className = `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition active:scale-95 ${
+          isActive
+            ? activeCls
+            : 'bg-slate-900/70 text-slate-400 border-slate-700/70 hover:text-slate-200 hover:border-slate-500'
+        }`;
+        btn.innerHTML = `<span>${label}</span><span class="rounded-full bg-black/25 px-1.5 py-0.2 text-[10px] tabular-nums">${counts[key]}</span>`;
+        btn.addEventListener('click', () => {
+          activeFilter = key;
+          render();
+        });
+        filterBar.appendChild(btn);
+      });
+    }
+
+    /**
+     * Renders the grid of weapon/item/sprite cards with staggered entrance animation.
+     */
+    function renderItemGrid(items, showLevelTag) {
+      if (items.length === 0) {
+        lootContent.innerHTML = `
+          <div class="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+            No <span class="font-bold text-slate-200">${activeFilter}s</span> in this view. Try switching filters or selecting <span class="font-semibold text-cyan-300">All</span>.
+          </div>
+        `;
+        return;
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5';
+
+      items.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = `loot-card loot-item-surface rounded-xl p-3.5 flex items-center gap-3.5 ${
+          item.special ? 'ring-1 ring-purple-400/45 bg-purple-950/30' : ''
+        }`;
+        card.style.animationDelay = `${Math.min(index * 45, 320)}ms`;
+
+        const isWeaponOrItem = item.type === 'Weapon' || item.type === 'Item';
+        const isSprite = item.type === 'Sprite';
+        const svgAccent = isWeaponOrItem ? '#ffffff' : isSprite ? '#1e1b2e' : item.accent;
+        const svgMarkup = ICONS[item.icon]
+          ? ICONS[item.icon](svgAccent)
+          : ICONS.ar(svgAccent);
+
+        const iconBoxCls = (isWeaponOrItem || item.collage)
+          ? 'rarity-crimson-box'
+          : isSprite
+          ? 'rarity-sprite-box'
+          : 'bg-slate-900/80 border-slate-700/70';
+
+        // Prefer saved localStorage Data URL for Level 1 slots; fall back to direct URL / local filename -> SVG
+        const hasLocalOverride = Boolean(item.slotId && savedImages[item.slotId]);
+        const resolvedImgSrc = hasLocalOverride
+          ? savedImages[item.slotId]
+          : item.image || '';
+        const imgClass = (!hasLocalOverride && item.isPng) ? 'rarity-model-img-png' : 'rarity-model-img';
+
+        const graphicMarkup = item.collage
+          ? `<div class="grid grid-cols-2 grid-rows-2 w-full h-full p-0.5 gap-0.5 place-items-center">
+              <img src="${item.collage[0].src}" alt="${item.collage[0].alt}" class="w-full h-full object-contain pointer-events-none" />
+              <img src="${item.collage[1].src}" alt="${item.collage[1].alt}" class="w-full h-full object-contain pointer-events-none" />
+              <img src="${item.collage[2].src}" alt="${item.collage[2].alt}" class="col-span-2 w-1/2 h-full object-contain pointer-events-none" />
+            </div>`
+          : resolvedImgSrc
+          ? `<img src="${resolvedImgSrc}" alt="${item.name}" class="${imgClass} p-0.5" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" /><span class="hidden items-center justify-center w-full h-full">${svgMarkup}</span>`
+          : svgMarkup;
+
+        const badgeCls =
+          item.type === 'Sprite'
+            ? 'bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/45 shadow-[0_0_10px_rgba(232,121,249,0.22)]'
+            : item.type === 'Item'
+            ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/35'
+            : item.special
+            ? 'bg-purple-500/20 text-purple-200 border border-purple-400/40'
+            : 'bg-cyan-500/15 text-cyan-200 border border-cyan-400/30';
+
+        const categoryBadgeMarkup = item.category
+          ? `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badgeCls}">
+              ${item.category}
+            </span>`
+          : '';
+
+        card.innerHTML = `
+          <div class="shrink-0 w-14 h-14 rounded-xl flex items-center justify-center overflow-hidden border ${iconBoxCls}">
+            ${graphicMarkup}
+          </div>
+          <div class="min-w-0 flex-1">
+            ${(categoryBadgeMarkup || (showLevelTag && item.unlockedAt)) ? `<div class="flex items-center justify-between gap-2">
+              ${categoryBadgeMarkup}
+              ${showLevelTag && item.unlockedAt ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Lv. ${item.unlockedAt}</span>` : ''}
+            </div>` : ''}
+            <h3 class="text-sm font-bold text-slate-100 leading-snug ${categoryBadgeMarkup ? 'mt-1' : ''}">
+              ${item.name}
+            </h3>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      lootContent.innerHTML = '';
+      lootContent.appendChild(grid);
+    }
+
+    function setLevel(lvl) {
+      const clamped = Math.max(1, Math.min(10, lvl));
+      if (clamped === currentLevel) return;
+      currentLevel = clamped;
+      render();
+      retriggerPopupAnimation();
+    }
+
+    // Event Listeners
+    prevBtn.addEventListener('click', () => setLevel(currentLevel - 1));
+    nextBtn.addEventListener('click', () => setLevel(currentLevel + 1));
+
+    // Keyboard Arrow Navigation
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') {
+        setLevel(currentLevel + 1);
+      } else if (e.key === 'ArrowLeft') {
+        setLevel(currentLevel - 1);
+      }
+    });
+
+    // Initial boot
+    buildNodes();
+    render();
+  </script>
+</body>
+</html>
